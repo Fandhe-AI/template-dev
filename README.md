@@ -20,7 +20,7 @@ Fandhe-AI の開発リポジトリ用テンプレートです。言語に依存�
 | `.envrc`・`.env.example` | direnv による `.env` の読み込みと、その雛形 |
 | `.mcp.json` | Claude Code のプロジェクト共有 MCP サーバー定義（ベースは空） |
 | `.gitmodules` | submodule 定義（ベースは空。記入例をコメントで記載） |
-| `.github/workflows/` | CI・AI PR レビュー・外部ソース自動追従（後述の「CI」） |
+| `.github/workflows/` | CI・AI PR レビュー・外部ソース自動追従・main の赤の通知（後述の「CI」） |
 
 ## 必要なツール
 
@@ -88,6 +88,7 @@ Linux・macOS（標準の bash 3.2 を含む）について実行します。`sc
 | `ci.yml` | `check`: ローカル・hooks と同じ `make check` を実行する（editorconfig-checker / shellcheck はバージョン固定 + SHA256 検証で導入）。`test-hooks`: フックスクリプト自体の回帰テスト（`make test-hooks`。ubuntu-latest・macos-latest）。`pr-title`: PR タイトルを commit-msg フックと同じスクリプトで検証する（squash merge でコミット件名になるため）。`ci-complete`: 全ジョブ結果の集約 |
 | `ai-review.yml` | Fandhe-AI/actions の ai-review（codex）による PR 自動レビュー。Actions variable `CODEX_HOME_DIR` が未設定の間は skip される |
 | `update-external.yml` | エージェントスキル（`skills-lock.json`）と submodule（`.gitmodules`）の日次自動追従 PR。secrets は org の `SUBMODULE_PAT` を使う（`SKILLS_PAT` 未登録時は共通側が `SUBMODULE_PAT` へフォールバック）。作成する PR には `dependencies` / `automated` ラベルが付く |
+| `main-red-notify.yml` | Fandhe-AI/actions の main-red-issue による main の赤の通知。`ci.yml` の main への push の最新の run が success 以外なら Issue を 1 件にまとめて起票し、success に戻ったら close する（`workflow_run` で起動。PR では動かず、必須チェックではない） |
 
 - ruleset の required status checks には `ci-complete`（と ai-review の `codex / *`）を登録する。
   ruleset・マージ設定の導入は `setup-repo-guards` スキルの手順に従う
@@ -114,3 +115,4 @@ API キー等は値を直接書かず `"${EXAMPLE_API_KEY:-}"` のように環�
 4. **EditorConfig**: 言語ごとのセクション（例: `[*.rs] indent_size = 4`）を `.editorconfig` に追加する
 5. **`.gitignore`**: ビルド成果物（`/target`・`/dist`・`node_modules/` 等）を追加する
 6. **Rust の導入**: `.claude/rules/rust-build-profile.md` に従い、ルートの `Cargo.toml` に依存クレートの debuginfo を行番号のみにする dev プロファイルを入れ、README のセットアップ節に `cargo sweep` による `target/` の掃除手順を書く。ビルド設定（`[profile]`・`RUSTFLAGS`・`CARGO_PROFILE_*` 等）を変えるときは CI キャッシュのキーへの影響を確認する（`.claude/rules/github-actions.md` の「キャッシュ方針」）
+7. **main の赤の通知**: `.github/workflows/main-red-notify.yml` は本リポジトリの `ci.yml` の workflow ID を固定で書いている。派生リポジトリでは ID が変わり、そのままでは通知が黙って動かない。既定ブランチに `ci.yml` が入った後に `gh api repos/<owner>/<repo>/actions/workflows/ci.yml --jq '.id, .name, .path'` で ID を読み、`if` と `workflow-id` の両方を書き換える（private で `ci.yml` を self-hosted で動かす場合は `runs-on` も合わせる）
