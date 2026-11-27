@@ -23,6 +23,7 @@ CI 独自のロジックは持たず、ローカルと同じ `make` / `scripts/`
 | `ci.yml` | `make check (...)` / `hook script tests (ubuntu-latest\|macos-latest)` / `PR title (...)` / `ci-complete` | `pull_request`・`push`（`main` のみ） | `ubuntu-latest`（`test-hooks` の matrix のみ `macos-latest`） |
 | `ai-review.yml` | `codex / preflight`・`codex / review`・`codex / post_feedback`（Fandhe-AI/actions の reusable workflow） | `pull_request`（base が `main`。`opened` / `synchronize` / `reopened`） | preflight・post_feedback は `ubuntu-latest`、review は self-hosted の `codex` ラベル |
 | `update-external.yml` | `update-external / *`（Fandhe-AI/actions の reusable workflow） | `schedule`（毎日 00:00 UTC）・`workflow_dispatch` | `ubuntu-latest`（`runner-json` で指定） |
+| `main-red-notify.yml` | `notify`（Fandhe-AI/actions の `main-red-issue`。必須チェックではない） | `workflow_run`（`CI` の `completed`・`main`。ジョブの `if` で `ci.yml` の ID と `main` への push に限る） | `ubuntu-latest` |
 
 ## runner 方針
 
@@ -86,6 +87,8 @@ fork PR で実行されない根拠（Fandhe-AI/actions の `latest` タグ = `1
 
     - reusable workflow のトップレベル concurrency は効かないため、呼び出し側（wrapper）で設定する
     - schedule・自動 PR 作成のように中断すると不整合が残るものは `cancel-in-progress: false`（`update-external.yml`）
+    - `main-red-notify.yml` には concurrency を付けない（`cancel-in-progress: false` でも、待機枠の置き換えで
+      新しい run の完了通知が取り消され、取りこぼす）
 - `paths` / `paths-ignore` は、required check を含むワークフロー（`ci.yml`・`ai-review.yml`）に
   **ワークフロー単位で付けない**。発火しないと check が報告されず pending のままマージ不能になる
   - ドキュメントのみの変更で重いジョブを省きたい場合は、ジョブ内の変更検知（`git diff` ベース等）で
@@ -98,6 +101,14 @@ fork PR で実行されない根拠（Fandhe-AI/actions の `latest` タグ = `1
 ## ジョブ・ワークフローを追加するときのチェックリスト
 
 1. 新規ワークフローを作らず、まず既存の `ci.yml` へのジョブ追加で済むか検討する（同じトリガーなら `ci.yml` に集約）
+    - `main-red-notify.yml` はトリガーが `workflow_run` のため `ci.yml` に集約できない。PR に check を出さないので
+      `ci-complete` の `needs` にも入らず（2.）、処理は `make` ではなく共通 action を呼ぶ（3.）。監視する
+      `ci.yml` の ID を `if` と `workflow-id` に、名前（`CI`）を `workflows:` と `workflow-name` に固定で書く。
+      `ci.yml` のファイル名変更・作り直し（ID が変わる）と派生リポジトリでは `if` と `workflow-id` を書き換え、
+      `name:`（`CI`）の変更では `workflows:` と `workflow-name` も合わせる（ID は変わらないが `workflows:` の
+      購読が外れ、通知が黙って起動しなくなる）。
+      `ci.yml` の `on.push` は `branches`（か `branches-ignore`）で絞り、`tags`・`tags-ignore` を足さず、ジョブがすべて skip される形にしない
+      （skipped も起票される。現状は `ci-complete` が `if: always()` で必ず動く）
 2. 追加したジョブを `ci-complete` の `needs` に必ず加える（漏れると未検査のままマージ可能になる）。条件付きで skip
     するジョブは、許容する条件を `ci-complete` の jq 式に明示する
 3. 処理は `make <target>` / `scripts/*.sh` を呼ぶ。CI 側に複数行のロジックを書かない
@@ -112,7 +123,10 @@ fork PR で実行されない根拠（Fandhe-AI/actions の `latest` タグ = `1
 8. 各ジョブに `timeout-minutes` と最小の `permissions` を付け、checkout は `persist-credentials: false`
 9. ピン止め方針に合わせる
     - 公式・サードパーティ action は commit SHA で固定し、行末にタグをコメントする（`@<sha> # v7.0.1`）
-    - 自組織の reusable workflow（`Fandhe-AI/actions`）は可変タグ `@latest`
+    - 自組織（`Fandhe-AI/actions`）の reusable workflow と composite action（`main-red-issue` 等）は可変タグ `@latest`
+      （既存の組織方針〔2026-08-18 のオーナー判断で SHA 固定から移行。`update-external.yml` の「参照の検証記録」の
+      `Fandhe-AI/actions/*@latest` と同じ扱い〕の適用範囲の明確化で、ピン止めの対象を減らす変更ではない。
+      第三者の action は SHA 固定のまま。上流 `main-red-issue/README.md` の「参照バージョン（`@latest`）」節も同じ）
     - CLI ツールはバージョン + SHA256 を `ci.yml` の `env` に宣言し、検証してから導入する（既存の `check` ジョブの方式）
 10. 信頼できない入力（PR タイトル等）は `${{ }}` で `run` に直接展開せず `env` 経由で渡す（`pr-title` ジョブの方式）
 11. 時間予算: `ci.yml` は PR の wall-clock で 2 分以内を目安とする。超える場合は並列化・キャッシュ・

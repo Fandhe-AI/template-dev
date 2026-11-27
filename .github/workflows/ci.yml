@@ -7,6 +7,7 @@
 # ジョブ・発火条件の追加・変更時は .claude/rules/github-actions.md に従う。
 #
 # runner: public リポジトリのため GitHub ホステッド（ubuntu-latest）を使う。
+# main-red-notify.yml が本ファイルを名前（CI）と workflow ID で参照する（変えるときは同ファイルも合わせる）。
 name: CI
 
 on:
