@@ -18,11 +18,15 @@ on:
 permissions:
   contents: read
 
-# PR では古い実行を取り消す。main への push は取り消さない（連続マージで前のコミットの
-# CI 結果が失われないようにする）
+# 検査だけの workflow のため、PR でも main への push でも、同じ PR・同じブランチの新しい run が
+# 古い run を取り消す（main は連続マージで途中のコミットが検証されないまま残りうるが、先端は必ず
+# 検証され、赤は main-red-notify.yml が Issue で知らせる）。group は PR が PR 番号、push が ref、
+# それ以外のイベント（workflow_dispatch・schedule 等を足した場合）が run ごとで、push の run を止めない。
+# 派生リポジトリ: deploy / release / publish / タグ更新 / リポジトリへの書き戻しは本ファイルに足さない
+# （main の run が新しい push で取り消される）。main で取り消さない別の workflow に分ける。
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && github.ref || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
 
 # 検査ツールの pin の正（単一宣言点）。SHA256 は GitHub リリース資産を実際にダウンロードして
 # 実測し、リリース API の digest と一致することを確認した値（2026-10-07）。

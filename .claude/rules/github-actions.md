@@ -76,15 +76,24 @@ fork PR で実行されない根拠（Fandhe-AI/actions の `latest` タグ = `1
 ## 発火条件の方針
 
 - `push` は default ブランチ（`main`）のみ。PR ブランチは `pull_request` で検査し、二重実行しない
-- concurrency は ref 単位で、PR では古い実行を取り消す。`main` への push は取り消さない
-  （連続マージで前のコミットの CI 結果が失われないようにする）
+- concurrency の group は、PR は PR 番号、push は ref、それ以外のイベントは run ごとにする。`ci.yml` は検査だけの
+  ワークフローのため、PR でも `main` への push でも、同じ PR・同じブランチの新しい run が古い run を取り消す
+  （`main` は連続マージで途中のコミットが検証されないまま残りうるが、先端は必ず検証される。
+  `main` の赤は `main-red-notify.yml` が Issue で知らせる）
 
     ```yaml
     concurrency:
-      group: ci-${{ github.workflow }}-${{ github.ref }}
-      cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+      group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && github.ref || format('run-{0}', github.run_id) }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
     ```
 
+    - `workflow_dispatch`・`schedule` を足しても run ごとの group になり、push の run を止めず、push にも止められない
+    - deploy / release / publish / タグ更新 / リポジトリへの書き戻しは `main` で取り消さない。`ci.yml` に足さず
+      （`main` の run が新しい push で取り消される）、`main` で `cancel-in-progress` が false になる別のワークフローに分ける
+    - 新しい push に置き換えられて取り消された `main` の run は、`main-red-notify.yml` が通知しない（判定は `main` への
+      push の最新の run で行うため）。例外として、取り消された run の完了の時点で新しい run がまだ一覧に出ていないと、
+      一時的に「検証されないまま終わった」として起票し、新しい run の success で close する（上流
+      `main-red-issue/README.md`）。置き換えられていない取り消し（手で取り消した最新の run など）は通知される
     - reusable workflow のトップレベル concurrency は効かないため、呼び出し側（wrapper）で設定する
     - schedule・自動 PR 作成のように中断すると不整合が残るものは `cancel-in-progress: false`（`update-external.yml`）
     - `main-red-notify.yml` には concurrency を付けない（`cancel-in-progress: false` でも、待機枠の置き換えで
@@ -286,3 +295,5 @@ gh run view <run-id> --json jobs --jq '.jobs[] | [.name, .conclusion, .startedAt
 
 この時点で push は `main` のみ・concurrency 設定済み・ジョブは並列で、ワークフローの統合や削除の余地は無かった。
 変更点は `main` への push で `cancel-in-progress` を無効化したことのみ。
+その後（2026-11-27）、`main-red-notify.yml` の動作を確かめてから、`main` への push でも新しい run が古い run を
+取り消す設定に戻した（「発火条件の方針」の concurrency）。
