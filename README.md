@@ -86,14 +86,14 @@ Linux・macOS（標準の bash 3.2 を含む）について実行します。`sc
 | ワークフロー | 内容 |
 |---|---|
 | `ci.yml` | `check`: ローカル・hooks と同じ `make check` を実行する（editorconfig-checker / shellcheck はバージョン固定 + SHA256 検証で導入）。`test-hooks`: フックスクリプト自体の回帰テスト（`make test-hooks`。ubuntu-latest・macos-latest）。`pr-title`: PR タイトルを commit-msg フックと同じスクリプトで検証する（squash merge でコミット件名になるため）。`ci-complete`: 全ジョブ結果の集約 |
-| `ai-review.yml` | Fandhe-AI/actions の ai-review（codex）による PR 自動レビュー。Actions variable `CODEX_HOME_DIR` が未設定の間は skip される |
+| `ai-review.yml` | Fandhe-AI/actions の `ai-review-multi.yml`（codex・antigravity ほか）による PR 自動レビュー。provider ごとの review ジョブの結果を集約ジョブ `ai-review / ai-review-gate` がまとめる。資格情報は各 provider の runner 内にあり、Actions variable / secret の設定は要らない |
 | `update-external.yml` | エージェントスキル（`skills-lock.json`）と submodule（`.gitmodules`）の日次自動追従 PR。secrets は org の `SUBMODULE_PAT` を使う（`SKILLS_PAT` 未登録時は共通側が `SUBMODULE_PAT` へフォールバック）。作成する PR には `dependencies` / `automated` ラベルが付く |
 | `main-red-notify.yml` | Fandhe-AI/actions の main-red-issue による main の赤の通知。`ci.yml` の main への push の最新の run が success 以外なら Issue を 1 件にまとめて起票し、success に戻ったら close する（`workflow_run` で起動。PR では動かず、必須チェックではない） |
 
-- ruleset の required status checks には `ci-complete`（と ai-review の `codex / *`）を登録する。
+- ruleset の required status checks には `ci-complete` と ai-review の集約ジョブ `ai-review / ai-review-gate` の 2 本を登録する（provider ごとの `ai-review / codex|antigravity / *` は登録しない）。
   ruleset・マージ設定の導入は `setup-repo-guards` スキルの手順に従う
 - CI にジョブを追加したら `ci-complete` の `needs` にも必ず追加する
-- runner 方針（public は GitHub ホステッド、ai-review の review ジョブのみ self-hosted の例外）・発火条件・
+- runner 方針（public は GitHub ホステッド、ai-review の review ジョブ〔codex・antigravity ほか〕のみ self-hosted の例外）・発火条件・
   ジョブ追加時のチェックリスト・キャッシュ方針は `.claude/rules/github-actions.md` に定義している
 
 ## MCP サーバー
