@@ -77,7 +77,7 @@ fork PR で実行されない根拠（単一 provider の `ai-review.yml` で、
   provider ごとの子ジョブ（`ai-review / codex / review` 等）と local LLM（`ai-review / local-llm / *`、gate の外の参考レビューで
   結果をマージ条件にしない）は required にしない。provider の追加・削除は Fandhe-AI/actions 側の変更だけで起き、
   required に列挙すると追随のたびに ruleset の PUT が要るため。provider ごとのジョブだけを登録すると、preflight の失敗で
-  後続が skipped になり、skipped は required check を満たしてしまう。gate はgate の needs の全 provider（codex・antigravity）が通ったときだけ成功する
+  後続が skipped になり、skipped は required check を満たしてしまう。gate は needs の全 provider（codex・antigravity）が通ったときだけ成功する
   fail-closed の集約で、個別の `preflight` 等を足さなくてよい
 - `ci.yml` のジョブを required に個別登録せず、集約ジョブ `ci-complete` だけを登録する
   - `ci-complete` は `if: always()` で全ジョブの結果を検査する fail-closed のジョブ。success 以外は失敗とし、
