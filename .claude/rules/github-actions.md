@@ -85,12 +85,12 @@ fork PR で実行されない根拠（単一 provider の `ai-review.yml` で、
 - **implement-issue-tree の autoMerge（`autoMerge: true`）を使う派生リポジトリでは、上記の最小集合のままにしない**:
   autoMerge G0 は、PR HEAD 上の check-run / commit status のうち ruleset の `required_status_checks` に含まれない context が
   1 件でもあれば辞退する。`ci-complete` だけだと ci.yml の他ジョブが client-only になり、autoMerge が構造的に成立しない。
-  そのため PR HEAD へ報告される全 context（ci.yml の全ジョブ・他 workflow のジョブ・外部 App〔`Cursor Bugbot` 等。
+  そのため PR HEAD へ報告される全 context（ci.yml の全ジョブ・他 workflow のジョブ・外部 App の check〔GitHub Actions 以外の App。
   発行元 App の `integration_id` で束縛〕）を個別に required へ列挙する。ai-review だけは例外で、provider ごとの子ジョブは
   required にせず、args `coveredChecks` で「gate が代表するチェック」として宣言し、G0 の client-only と checks 段の判定から外す
   （Fandhe-AI/agent-cli-skills#1126、2026-12-06 オーナー決定）。provider 別を required に足して G0 を通す運用には戻さない
-  - autoMerge で実行するときの宣言（`externalChecks` は required に載せた外部 App の分。無ければ `[]`）:
-    `"externalChecks": [{"app": "cursor", "context": "Cursor Bugbot"}]` と `"coveredChecks": [{"gate": {"app": "github-actions", "context": "ai-review / ai-review-gate"}, "covers": ["ai-review / codex / *", "ai-review / antigravity / *", "ai-review / local-llm / *"]}]`
+  - autoMerge で実行するときの宣言（`externalChecks` は required に載せた外部 App の分を `{"app": "<App の slug>", "context": "<check 名>"}` の組で並べる。無ければ `[]`。Cursor Bugbot は 2026-12-07 に契約を終了し、組織の必須チェックから外した）:
+    `"externalChecks": []` と `"coveredChecks": [{"gate": {"app": "github-actions", "context": "ai-review / ai-review-gate"}, "covers": ["ai-review / codex / *", "ai-review / antigravity / *", "ai-review / local-llm / *"]}]`
   - 除外が効く条件: gate が required に App ID 束縛で載り、HEAD で success し、PR が `.github` を変えていないとき。どれかを満たさなければ
     従来どおり辞退する（fail-closed）。宣言の無い実行と、`coveredChecks` を持たない版の implement-issue-tree（スキルは
     `update-external.yml` の「エージェントスキルを最新に更新」PR で入る）でも止まる
