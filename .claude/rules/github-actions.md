@@ -3,7 +3,7 @@ paths:
   - ".github/workflows/**"
 description: >
   .github/workflows/ を編集する際の方針。runner 選択（public = GitHub ホステッド、ai-review の
-  codex 専用 self-hosted runner は例外）、必須チェックと集約ジョブ ci-complete、発火条件・concurrency・
+  provider 専用 self-hosted runner は例外）、必須チェックと集約ジョブ ci-complete、発火条件・concurrency・
   paths フィルタの書き方、ジョブ追加時のチェックリスト、キャッシュ方針（容量 10 GB・保存は main の push のみ・
   キー設計・効果の計測）、所要時間の計測方法と棚卸し結果を規定する。
 ---
@@ -21,7 +21,7 @@ CI 独自のロジックは持たず、ローカルと同じ `make` / `scripts/`
 | ファイル | ジョブ（check 名） | トリガー | runs-on |
 | --- | --- | --- | --- |
 | `ci.yml` | `make check (...)` / `hook script tests (ubuntu-latest\|macos-latest)` / `PR title (...)` / `ci-complete` | `pull_request`・`push`（`main` のみ） | `ubuntu-latest`（`test-hooks` の matrix のみ `macos-latest`） |
-| `ai-review.yml` | `codex / preflight`・`codex / review`・`codex / post_feedback`（Fandhe-AI/actions の reusable workflow） | `pull_request`（base が `main`。`opened` / `synchronize` / `reopened`） | preflight・post_feedback は `ubuntu-latest`、review は self-hosted の `codex` ラベル |
+| `ai-review.yml` | `ai-review / ai-review-gate`（集約）と provider ごとの `ai-review / <provider> / preflight`・`review`・`post_feedback`（provider は codex・antigravity）（Fandhe-AI/actions の `ai-review-multi.yml`。gate の外に local LLM の `ai-review / local-llm / *` が加わりうる） | `pull_request`（base が `main`。`opened` / `synchronize` / `reopened`） | gate・preflight・post_feedback は `ubuntu-latest`、review は self-hosted の provider 名のラベル（`codex`・`antigravity`。local LLM は `llm`） |
 | `update-external.yml` | `update-external / *`（Fandhe-AI/actions の reusable workflow） | `schedule`（毎日 00:00 UTC）・`workflow_dispatch` | `ubuntu-latest`（`runner-json` で指定） |
 | `main-red-notify.yml` | `notify`（Fandhe-AI/actions の `main-red-issue`。必須チェックではない） | `workflow_run`（`CI` の `completed`・`main`。ジョブの `if` で `ci.yml` の ID と `main` への push に限る） | `ubuntu-latest` |
 
@@ -42,12 +42,20 @@ CI 独自のロジックは持たず、ローカルと同じ `make` / `scripts/`
 
 ### 例外 2: `ai-review.yml` の review ジョブ（public で self-hosted）
 
-`codex / review` は provider と同名のラベル `codex` を持つ self-hosted の codex 専用 runner で動く
-（2026-10-11 の実行で runner `fandhe-ai-review-1-codex-runner-2`・ラベル `codex` を確認）。
-組織方針 `docs/runner-policy.md` §3 が public リポジトリでも許容する例外と定めている。理由は、認証が runner 上の
-ログイン済みディレクトリ（home-dir 方式）で、GitHub ホステッドでは資格情報を保持できないため。
+`ai-review / <provider> / review`（provider: codex・antigravity と、gate の外の local LLM）は、provider ごとの
+self-hosted 専用 runner（ラベルは provider 名。local LLM は `llm`。非 root・sudo なし・`docker.sock` なし・PAT なし・
+1 ランナー 1 provider）で動く（codex は 2026-10-11 の実行で runner `fandhe-ai-review-1-codex-runner-2`・ラベル `codex` を確認）。
+組織方針 `docs/runner-policy.md` §3 が public リポジトリでも許容する例外と定めている（ユーザー承認: codex 2026-08-07、
+antigravity 2026-12-05、local LLM 2026-12-06）。理由は、認証が runner 上のログイン済みディレクトリ（home-dir 方式）で、
+GitHub ホステッドでは資格情報を保持できないため。適用条件・wrapper の書き方・例外が及ばない範囲は
+[Fandhe-AI/actions `ai-review/docs/runner-exception.md`](https://github.com/Fandhe-AI/actions/blob/main/ai-review/docs/runner-exception.md)
+を正とし、本節では書き写さない。例外は review ジョブに閉じる: `preflight`・`post_feedback`・`ai-review-gate` は
+資格情報に触れないため `ubuntu-latest` で動かし（wrapper の `post-feedback-runner: ubuntu-latest`）、この例外を根拠に
+他のジョブ・ワークフローを self-hosted 化しない。runner のグループは Fandhe-AI/actions の `ai-review.yml`（`ai-review-multi.yml` が
+中で `@latest` で呼ぶもの）のジョブだけに制限されるため、wrapper は `ai-review-multi.yml@latest` で呼ぶ。
 
-fork PR で実行されない根拠（Fandhe-AI/actions の `latest` タグ = `187cd8b` を 2026-10-11 に確認した範囲）:
+fork PR で実行されない根拠（単一 provider の `ai-review.yml` で、Fandhe-AI/actions の `latest` タグ = `187cd8b` を
+2026-10-11 に確認した記録。multi は provider ごとに同じ `ai-review.yml` を呼ぶ）:
 
 - reusable workflow `.github/workflows/ai-review.yml` の `preflight` ジョブは
   `if: github.event.pull_request.head.repo.full_name == github.repository` で fork PR では起動しない
@@ -62,16 +70,36 @@ fork PR で実行されない根拠（Fandhe-AI/actions の `latest` タグ = `1
 
 ## 必須チェックと集約ジョブ
 
-- **現状、必須チェックは未設定**（2026-10-11 時点で `gh api repos/Fandhe-AI/template-dev/rulesets` と
+- 2026-10-11 時点の記録: 必須チェックは未設定だった（`gh api repos/Fandhe-AI/template-dev/rulesets` と
   `.../rules/branches/main` は空、`main` の branch protection も無い）
-- README の想定では、ruleset の required status checks に `ci-complete` と `codex / preflight`・`codex / review`・
-  `codex / post_feedback` を登録する（導入は `setup-repo-guards` スキル）。preflight が失敗すると後続は skipped になり、
-  skipped は required check を満たすため、preflight も必ず登録する
+- ruleset の required status checks には `ci-complete` と、ai-review の集約ジョブ `ai-review / ai-review-gate` の
+  **2 本だけ**を登録する（どちらも `integration_id` 15368 の GitHub Actions に束縛。導入は `setup-repo-guards` スキル）。
+  provider ごとの子ジョブ（`ai-review / codex / review` 等）と local LLM（`ai-review / local-llm / *`、gate の外の参考レビューで
+  結果をマージ条件にしない）は required にしない。provider の追加・削除は Fandhe-AI/actions 側の変更だけで起き、
+  required に列挙すると追随のたびに ruleset の PUT が要るため。provider ごとのジョブだけを登録すると、preflight の失敗で
+  後続が skipped になり、skipped は required check を満たしてしまう。gate はgate の needs の全 provider（codex・antigravity）が通ったときだけ成功する
+  fail-closed の集約で、個別の `preflight` 等を足さなくてよい
 - `ci.yml` のジョブを required に個別登録せず、集約ジョブ `ci-complete` だけを登録する
   - `ci-complete` は `if: always()` で全ジョブの結果を検査する fail-closed のジョブ。success 以外は失敗とし、
     skipped は明示的に許容したもの（`pr-title` の push イベント時）に限る
-- ジョブ名（`name:`）・ジョブ ID・reusable workflow を呼ぶジョブ ID（`codex`）を変えると check 名が変わる。
-  required に登録済みの名前を変える場合は ruleset 側も同時に更新する（更新漏れは「永久に pending」でマージ不能になる）
+- **implement-issue-tree の autoMerge（`autoMerge: true`）を使う派生リポジトリでは、上記の最小集合のままにしない**:
+  autoMerge G0 は、PR HEAD 上の check-run / commit status のうち ruleset の `required_status_checks` に含まれない context が
+  1 件でもあれば辞退する。`ci-complete` だけだと ci.yml の他ジョブが client-only になり、autoMerge が構造的に成立しない。
+  そのため PR HEAD へ報告される全 context（ci.yml の全ジョブ・他 workflow のジョブ・外部 App〔`Cursor Bugbot` 等。
+  発行元 App の `integration_id` で束縛〕）を個別に required へ列挙する。ai-review だけは例外で、provider ごとの子ジョブは
+  required にせず、args `coveredChecks` で「gate が代表するチェック」として宣言し、G0 の client-only と checks 段の判定から外す
+  （Fandhe-AI/agent-cli-skills#1126、2026-12-06 オーナー決定）。provider 別を required に足して G0 を通す運用には戻さない
+  - autoMerge で実行するときの宣言（`externalChecks` は required に載せた外部 App の分。無ければ `[]`）:
+    `"externalChecks": [{"app": "cursor", "context": "Cursor Bugbot"}]` と `"coveredChecks": [{"gate": {"app": "github-actions", "context": "ai-review / ai-review-gate"}, "covers": ["ai-review / codex / *", "ai-review / antigravity / *", "ai-review / local-llm / *"]}]`
+  - 除外が効く条件: gate が required に App ID 束縛で載り、HEAD で success し、PR が `.github` を変えていないとき。どれかを満たさなければ
+    従来どおり辞退する（fail-closed）。宣言の無い実行と、`coveredChecks` を持たない版の implement-issue-tree（スキルは
+    `update-external.yml` の「エージェントスキルを最新に更新」PR で入る）でも止まる
+  - 除外の根拠は人の判断: gate（`ai-review-multi.yml@latest` の中）が `needs` で代表するのは codex・antigravity で、local LLM は
+    gate の外の参考レビューのため結果をマージ条件にしない。gate の `needs` の中身は呼び出し先の版で変わり、G0 は検出できない。
+    その変更は Fandhe-AI/actions 側のレビューと `multi-gate.test.mjs` で扱う
+- ジョブ名（`name:`）・ジョブ ID・reusable workflow を呼ぶジョブ ID（`ai-review`。check 名 `ai-review / ai-review-gate` の先頭になる）を
+  変えると check 名が変わる。required に登録済みの名前を変える場合は ruleset 側も同時に更新する
+  （更新漏れは「永久に pending」でマージ不能になる）
 
 ## 発火条件の方針
 
