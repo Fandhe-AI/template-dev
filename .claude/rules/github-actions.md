@@ -20,7 +20,7 @@ CI 独自のロジックは持たず、ローカルと同じ `make` / `scripts/`
 
 | ファイル | ジョブ（check 名） | トリガー | runs-on |
 | --- | --- | --- | --- |
-| `ci.yml` | `make check (...)` / `hook script tests (ubuntu-latest\|macos-latest)` / `PR title (...)` / `ci-complete` | `pull_request`・`push`（`main` のみ） | `ubuntu-latest`（`test-hooks` の matrix のみ `macos-latest`） |
+| `ci.yml` | `make check (...)` / `hook script tests (ubuntu-latest\|macos-latest)` / `PR title (...)` / `ci-complete` | `pull_request`・`push`（`main` のみ） | `ubuntu-latest`（`test-hooks` の matrix のみ `macos-latest`。`macos-latest` は `main` への push だけ） |
 | `ai-review.yml` | `ai-review / ai-review-gate`（集約）と provider ごとの `ai-review / <provider> / preflight`・`review`・`post_feedback`（provider は codex・antigravity）（Fandhe-AI/actions の `ai-review-multi.yml`。gate の外に local LLM の `ai-review / local-llm / *` が加わりうる） | `pull_request`（base が `main`。`opened` / `synchronize` / `reopened`） | gate・preflight・post_feedback は `ubuntu-latest`、review は self-hosted の provider 名のラベル（`codex`・`antigravity`。local LLM は `llm`） |
 | `update-external.yml` | `update-external / *`（Fandhe-AI/actions の reusable workflow） | `schedule`（毎日 00:00 UTC）・`workflow_dispatch` | `ubuntu-latest`（`runner-json` で指定） |
 | `main-red-notify.yml` | `notify`（Fandhe-AI/actions の `main-red-issue`。必須チェックではない） | `workflow_run`（`CI` の `completed`・`main`。ジョブの `if` で `ci.yml` の ID と `main` への push に限る） | `ubuntu-latest` |
@@ -39,6 +39,19 @@ CI 独自のロジックは持たず、ローカルと同じ `make` / `scripts/`
 
 開発者の多くは macOS でフックを実行するため、BSD 系コマンドの挙動と macOS 標準の bash 3.2 を検証する目的で
 `macos-latest` を使う（GitHub ホステッドのため runner 方針には反しない。分単価が高いので他ジョブには広げない）。
+
+- PR では ubuntu だけで走らせ、`macos-latest` は `main` への push だけで走らせる（2026-12-08 の組織の CI 方針。
+  macOS の待ちで PR を止めない。`main` の赤は `main-red-notify.yml` が Issue にする）。PR で macOS 固有の不具合を
+  見逃すことは受容済み。matrix を event で切り替える（ジョブは skip されず matrix の数が変わるだけなので、
+  `ci-complete` の判定と ruleset の required は変えない）:
+
+    ```yaml
+    matrix:
+      os: ${{ fromJSON((github.event_name == 'push' && github.ref == 'refs/heads/main') && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
+    ```
+
+  - `main` への push 以外（`pull_request`・`merge_group`・`workflow_dispatch` 等）は ubuntu だけになる
+  - macOS・Windows の matrix を他のジョブに足すときも同じ形にする（PR では ubuntu 以外を走らせない）
 
 ### 例外 2: `ai-review.yml` の review ジョブ（public で self-hosted）
 
@@ -104,21 +117,20 @@ fork PR で実行されない根拠（単一 provider の `ai-review.yml` で、
 ## 発火条件の方針
 
 - `push` は default ブランチ（`main`）のみ。PR ブランチは `pull_request` で検査し、二重実行しない
-- concurrency の group は、PR は PR 番号、push は ref、それ以外のイベントは run ごとにする。`ci.yml` は検査だけの
-  ワークフローのため、PR でも `main` への push でも、同じ PR・同じブランチの新しい run が古い run を取り消す
-  （`main` は連続マージで途中のコミットが検証されないまま残りうるが、先端は必ず検証される。
-  `main` の赤は `main-red-notify.yml` が Issue で知らせる）
+- concurrency の group は、PR は PR 番号、push は ref、それ以外のイベントは run ごとにする。`ci.yml` は PR では
+  同じ PR の新しい run が古い run を取り消し、`main` への push では取り消さない（`cancel-in-progress: false` 相当。
+  実行中 1 本 + 最新 1 本の待機。macOS は `main` への push だけで走るため、取り消すと macOS の結果が残らない push が出る。
+  `main` の赤は `main-red-notify.yml` が Issue で知らせる。2026-12-08 の組織の CI 方針）
 
     ```yaml
     concurrency:
       group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && github.ref || format('run-{0}', github.run_id) }}
-      cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     ```
 
     - `workflow_dispatch`・`schedule` を足しても run ごとの group になり、push の run を止めず、push にも止められない
-    - deploy / release / publish / タグ更新 / リポジトリへの書き戻しは `main` で取り消さない。`ci.yml` に足さず
-      （`main` の run が新しい push で取り消される）、`main` で `cancel-in-progress` が false になる別のワークフローに分ける
-    - 新しい push に置き換えられて取り消された `main` の run は、`main-red-notify.yml` が通知しない（判定は `main` への
+    - deploy / release / publish / タグ更新 / リポジトリへの書き戻しは `ci.yml` に足さず、検査と分けて別のワークフローにする
+    - 待機中に新しい push に置き換えられて取り消された `main` の run は、`main-red-notify.yml` が通知しない（判定は `main` への
       push の最新の run で行うため）。例外として、取り消された run の完了の時点で新しい run がまだ一覧に出ていないと、
       一時的に「検証されないまま終わった」として起票し、新しい run の success で close する（上流
       `main-red-issue/README.md`）。置き換えられていない取り消し（手で取り消した最新の run など）は通知される
