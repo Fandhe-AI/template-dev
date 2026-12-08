@@ -18,15 +18,15 @@ on:
 permissions:
   contents: read
 
-# 検査だけの workflow のため、PR でも main への push でも、同じ PR・同じブランチの新しい run が
-# 古い run を取り消す（main は連続マージで途中のコミットが検証されないまま残りうるが、先端は必ず
-# 検証され、赤は main-red-notify.yml が Issue で知らせる）。group は PR が PR 番号、push が ref、
+# PR では同じ PR の新しい run が古い run を取り消す。main への push では取り消さない（実行中 1 本 + 最新 1 本の
+# 待機）。macOS は main への push だけで走るため、途中で取り消すと macOS の結果が残らない push が出る。
+# 赤は main-red-notify.yml が Issue で知らせる。group は PR が PR 番号、push が ref、
 # それ以外のイベント（workflow_dispatch・schedule 等を足した場合）が run ごとで、push の run を止めない。
 # 派生リポジトリ: deploy / release / publish / タグ更新 / リポジトリへの書き戻しは本ファイルに足さない
-# （main の run が新しい push で取り消される）。main で取り消さない別の workflow に分ける。
+# （検査と分けて、別の workflow で扱う）。
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && github.ref || format('run-{0}', github.run_id) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # 検査ツールの pin の正（単一宣言点）。SHA256 は GitHub リリース資産を実際にダウンロードして
 # 実測し、リリース API の digest と一致することを確認した値（2026-10-07）。
@@ -99,12 +99,15 @@ jobs:
   # テストはフックに置かず CI で実行する。外部依存は bash + git のみで、ツールの導入は不要。
   # 開発者の多くは macOS でフックを実行するため、BSD 系の挙動と macOS 標準の bash 3.2
   # （lefthook は PATH 上の bash で起動する）でも検証する。
+  # macOS は main への push だけで走らせ、PR（と merge_group など main への push 以外）では ubuntu だけにする
+  # （組織の CI 方針。macOS の待ちで PR を止めない。main の赤は main-red-notify.yml が Issue にする）。
+  # matrix の数が変わるだけでジョブは skip されないため、ci-complete の判定は変えなくてよい。
   test-hooks:
     name: "hook script tests (${{ matrix.os }})"
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJSON((github.event_name == 'push' && github.ref == 'refs/heads/main') && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
