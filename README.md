@@ -86,7 +86,7 @@ CI（`.github/workflows/ci.yml`）で行います。時間予算（pre-commit �
 | ワークフロー | 内容 |
 |---|---|
 | `ci.yml` | `check`: ローカル・hooks と同じ `make check` を実行する（editorconfig-checker / shellcheck はバージョン固定 + SHA256 検証で導入）。`test-hooks`: フックスクリプト自体の回帰テスト（`make test-hooks`。PR では ubuntu-latest、main への push では ubuntu-latest・macos-latest）。`pr-title`: PR タイトルを commit-msg フックと同じスクリプトで検証する（squash merge でコミット件名になるため）。`ci-complete`: 全ジョブ結果の集約 |
-| `ai-review.yml` | Fandhe-AI/actions の `ai-review-multi.yml`（codex・antigravity ほか）による PR 自動レビュー。provider ごとの review ジョブの結果を集約ジョブ `ai-review / ai-review-gate` がまとめる。資格情報は各 provider の runner 内にあり、Actions variable / secret の設定は要らない |
+| `ai-review.yml` | Fandhe-AI/actions の `ai-review-multi.yml`（codex・antigravity ほか）による PR 自動レビュー。provider ごとの review ジョブの結果を集約ジョブ `ai-review / ai-review-gate` がまとめる（codex・antigravity は `needs` で集約し、local LLM は gate が結果を読み、完走して P0/P1 を出したときだけ落とす。未実施・時間切れは通す）。資格情報は各 provider の runner 内にあり、Actions variable / secret の設定は要らない |
 | `update-external.yml` | エージェントスキル（`skills-lock.json`）と submodule（`.gitmodules`）の日次自動追従 PR。secrets は org の `SUBMODULE_PAT` を使う（`SKILLS_PAT` 未登録時は共通側が `SUBMODULE_PAT` へフォールバック）。作成する PR には `dependencies` / `automated` ラベルが付く |
 | `main-red-notify.yml` | Fandhe-AI/actions の main-red-issue による main の赤の通知。`ci.yml` の main への push の最新の run が success 以外なら Issue を 1 件にまとめて起票し、success に戻ったら close する（`workflow_run` で起動。PR では動かず、必須チェックではない） |
 
