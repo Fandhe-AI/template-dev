@@ -68,18 +68,6 @@ GitHub ホステッドでは資格情報を保持できないため。適用条�
 `gha-light-public` を使う場合は別枠の「例外 3」）。この例外を根拠に他のジョブ・ワークフローを self-hosted 化しない。runner のグループは Fandhe-AI/actions の `ai-review.yml`（`ai-review-multi.yml` が
 中で `@latest` で呼ぶもの）のジョブだけに制限されるため、wrapper は `ai-review-multi.yml@latest` で呼ぶ。
 
-### 例外 3: ai-review の gate / preflight / post_feedback は light-public（`gha-light-public`）可
-
-`ai-review.yml` の `preflight`・`post_feedback`・集約の `ai-review-gate` に限り、GitHub ホステッドの同時実行の枠を空けるため、
-wrapper で `post-feedback-runner: gha-light-public`（preflight と post_feedback）と `gate-runner: gha-light-public`（gate）を
-指定してよい。承認済み 2026-12-09。例外 2（review ジョブの provider 専用 runner）とは**別枠の限定的な許可**で、例外 2 の対象を
-広げるものではない。`gha-light-public` は資格情報を持たない軽量の self-hosted ランナーの public 用ラベルで、
-条件（呼び出しが `@latest`・PR の作成が collaborators のみ・ランナーグループの許可リストへの登録）と範囲は
-Fandhe-AI/actions の `docs/runner-policy.md` §3（「本 org の public リポジトリでの任意の指定」）を正とし、本節では書き写さない。
-
-- wrapper に書く値はこの 2 つだけ。`runs-on`・`runner`・`runner-label` など他の runner 宣言は従来どおり GitHub ホステッドだけ
-- 本 org にこのランナーが無い場合（派生リポジトリが別の org にある場合を含む）は渡さず、既定（public は `ubuntu-latest`）のままにする
-
 fork PR で実行されない根拠（単一 provider の `ai-review.yml` で、Fandhe-AI/actions の `latest` タグ = `187cd8b` を
 2026-10-11 に確認した記録。multi は provider ごとに同じ `ai-review.yml` を呼ぶ）:
 
@@ -93,6 +81,19 @@ fork PR で実行されない根拠（単一 provider の `ai-review.yml` で、
 この保証は本リポジトリではなく上流（可変タグ `latest`）にある。上流の変更で前提が崩れていないかは、
 `ai-review.yml` を変更するときに上記の条件を再確認する。`ai-review.yml` の trigger に `pull_request_target` を
 使わない（fork PR に書き込み権限・secrets を渡すことになる）。
+
+### 例外 3: ai-review の gate / preflight / post_feedback は light-public（`gha-light-public`）可
+
+`ai-review.yml` の `preflight`・`post_feedback`・集約の `ai-review-gate` に限り、GitHub ホステッドの同時実行の枠を空けるため、
+wrapper で `post-feedback-runner: gha-light-public`（preflight と post_feedback）と `gate-runner: gha-light-public`（gate）を
+指定してよい。承認済み 2026-12-09。例外 2（review ジョブの provider 専用 runner）とは**別枠の限定的な許可**で、例外 2 の対象を
+広げるものではない。`gha-light-public` は資格情報を持たない軽量の self-hosted ランナーの public 用ラベルで、
+条件（呼び出しが `@latest`・PR の作成が collaborators のみ・ランナーグループの許可リストへの登録）と範囲は
+Fandhe-AI/actions の `docs/runner-policy.md` §3（「本 org の public リポジトリでの任意の指定」）を正とし、本節では書き写さない。
+
+- wrapper に書く値はこの 2 つだけ。`runs-on`・`runner`・`runner-label` など他の runner 宣言は従来どおり GitHub ホステッドだけ
+- 本 org にこのランナーが無い場合（派生リポジトリが別の org にある場合を含む）は `gha-light-public` を渡さず、上の runner 方針どおり
+  `post-feedback-runner: ubuntu-latest` を明示する（`gate-runner` は既定のまま）
 
 ## 必須チェックと集約ジョブ
 
