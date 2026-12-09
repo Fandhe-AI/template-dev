@@ -3,7 +3,7 @@ paths:
   - ".github/workflows/**"
 description: >
   .github/workflows/ を編集する際の方針。runner 選択（public = GitHub ホステッド、ai-review の
-  provider 専用 self-hosted runner は例外）、必須チェックと集約ジョブ ci-complete、発火条件・concurrency・
+  provider 専用 self-hosted runner は例外、ai-review の gate / preflight / post_feedback の light-public は別枠の限定的な許可）、必須チェックと集約ジョブ ci-complete、発火条件・concurrency・
   paths フィルタの書き方、ジョブ追加時のチェックリスト、キャッシュ方針（容量 10 GB・保存は main の push のみ・
   キー設計・効果の計測）、所要時間の計測方法と棚卸し結果を規定する。
 ---
@@ -33,7 +33,8 @@ CI 独自のロジックは持たず、ローカルと同じ `make` / `scripts/`
 - public リポジトリで self-hosted runner を使うと、fork からの PR 経由で untrusted なコードが runner 上で
   実行され得る。新規ジョブで `runs-on: self-hosted` を書かない
 - reusable workflow の runner 入力は既定値が可視性で自動切替しないものがある。public から呼ぶ場合は
-  `ubuntu-latest` を明示する（`ai-review.yml` の `post-feedback-runner`・`update-external.yml` の `runner-json`）
+  `ubuntu-latest` を明示する（`ai-review.yml` の `post-feedback-runner`・`update-external.yml` の `runner-json`）。
+  `ai-review.yml` の `post-feedback-runner` と `gate-runner` に限り、`gha-light-public` を明示してよい（下の「例外 3」）
 
 ### 例外 1: `test-hooks` の `macos-latest`
 
@@ -62,10 +63,22 @@ self-hosted 専用 runner（ラベルは provider 名。local LLM は `llm`。�
 antigravity 2026-12-05、local LLM 2026-12-06）。理由は、認証が runner 上のログイン済みディレクトリ（home-dir 方式）で、
 GitHub ホステッドでは資格情報を保持できないため。適用条件・wrapper の書き方・例外が及ばない範囲は
 [Fandhe-AI/actions `ai-review/docs/runner-exception.md`](https://github.com/Fandhe-AI/actions/blob/main/ai-review/docs/runner-exception.md)
-を正とし、本節では書き写さない。例外は review ジョブに閉じる: `preflight`・`post_feedback`・`ai-review-gate` は
-資格情報に触れないため `ubuntu-latest` で動かし（wrapper の `post-feedback-runner: ubuntu-latest`）、この例外を根拠に
-他のジョブ・ワークフローを self-hosted 化しない。runner のグループは Fandhe-AI/actions の `ai-review.yml`（`ai-review-multi.yml` が
+を正とし、本節では書き写さない。この例外は review ジョブに閉じる: `preflight`・`post_feedback`・`ai-review-gate` は
+資格情報に触れないため、この例外の対象ではなく、既定では `ubuntu-latest` で動かす（wrapper の `post-feedback-runner: ubuntu-latest`。
+`gha-light-public` を使う場合は別枠の「例外 3」）。この例外を根拠に他のジョブ・ワークフローを self-hosted 化しない。runner のグループは Fandhe-AI/actions の `ai-review.yml`（`ai-review-multi.yml` が
 中で `@latest` で呼ぶもの）のジョブだけに制限されるため、wrapper は `ai-review-multi.yml@latest` で呼ぶ。
+
+### 例外 3: ai-review の gate / preflight / post_feedback は light-public（`gha-light-public`）可
+
+`ai-review.yml` の `preflight`・`post_feedback`・集約の `ai-review-gate` に限り、GitHub ホステッドの同時実行の枠を空けるため、
+wrapper で `post-feedback-runner: gha-light-public`（preflight と post_feedback）と `gate-runner: gha-light-public`（gate）を
+指定してよい。承認済み 2026-12-09。例外 2（review ジョブの provider 専用 runner）とは**別枠の限定的な許可**で、例外 2 の対象を
+広げるものではない。`gha-light-public` は資格情報を持たない軽量の self-hosted ランナーの public 用ラベルで、
+条件（呼び出しが `@latest`・PR の作成が collaborators のみ・ランナーグループの許可リストへの登録）と範囲は
+Fandhe-AI/actions の `docs/runner-policy.md` §3（「本 org の public リポジトリでの任意の指定」）を正とし、本節では書き写さない。
+
+- wrapper に書く値はこの 2 つだけ。`runs-on`・`runner`・`runner-label` など他の runner 宣言は従来どおり GitHub ホステッドだけ
+- 本 org にこのランナーが無い場合（派生リポジトリが別の org にある場合を含む）は渡さず、既定（public は `ubuntu-latest`）のままにする
 
 fork PR で実行されない根拠（単一 provider の `ai-review.yml` で、Fandhe-AI/actions の `latest` タグ = `187cd8b` を
 2026-10-11 に確認した記録。multi は provider ごとに同じ `ai-review.yml` を呼ぶ）:

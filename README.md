@@ -93,7 +93,7 @@ CI（`.github/workflows/ci.yml`）で行います。時間予算（pre-commit �
 - ruleset の required status checks には `ci-complete` と ai-review の集約ジョブ `ai-review / ai-review-gate` の 2 本を登録する（provider ごとの `ai-review / codex|antigravity / *` は登録しない）。
   ruleset・マージ設定の導入は `setup-repo-guards` スキルの手順に従う
 - CI にジョブを追加したら `ci-complete` の `needs` にも必ず追加する
-- runner 方針（public は GitHub ホステッド、ai-review の review ジョブ〔codex・antigravity ほか〕のみ self-hosted の例外）・発火条件・
+- runner 方針（public は GitHub ホステッド、ai-review の review ジョブ〔codex・antigravity ほか〕のみ self-hosted の例外。ai-review の gate / preflight / post_feedback の `gha-light-public` は別枠の限定的な許可）・発火条件・
   ジョブ追加時のチェックリスト・キャッシュ方針は `.claude/rules/github-actions.md` に定義している
 
 ## MCP サーバー
