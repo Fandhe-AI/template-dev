@@ -22,7 +22,7 @@ CI 独自のロジックは持たず、ローカルと同じ `make` / `scripts/`
 | --- | --- | --- | --- |
 | `ci.yml` | `make check (...)` / `hook script tests (ubuntu-latest\|macos-latest)` / `PR title (...)` / `ci-complete` | `pull_request`・`push`（`main` のみ） | `ubuntu-latest`（`test-hooks` の matrix のみ `macos-latest`。`macos-latest` は `main` への push だけ） |
 | `ai-review.yml` | `ai-review / ai-review-gate`（集約）と provider ごとの `ai-review / <provider> / preflight`・`review`・`post_feedback`（provider は codex・antigravity）（Fandhe-AI/actions の `ai-review-multi.yml`。provider に local LLM の `ai-review / local-llm / *` が加わりうる。gate は local LLM の結果も判定に含める〔下記「必須チェックと集約ジョブ」〕） | `pull_request`（base が `main`。`opened` / `synchronize` / `reopened`） | gate・preflight・post_feedback は `ubuntu-latest`、review は self-hosted の provider 名のラベル（`codex`・`antigravity`。local LLM は `llm`） |
-| `update-external.yml` | `update-external / *`（Fandhe-AI/actions の reusable workflow） | `schedule`（毎日 00:00 UTC）・`workflow_dispatch` | `ubuntu-latest`（`runner-json` で指定） |
+| `update-external.yml` | `update-external / *`（Fandhe-AI/actions の reusable workflow） | `schedule`（毎日 03:47 UTC）・`workflow_dispatch` | `ubuntu-latest`（`runner-json` で指定） |
 | `main-red-notify.yml` | `notify`（Fandhe-AI/actions の `main-red-issue`。必須チェックではない） | `workflow_run`（`CI` の `completed`・`main`。ジョブの `if` で `ci.yml` の ID と `main` への push に限る） | `ubuntu-latest` |
 
 ## runner 方針
@@ -164,7 +164,7 @@ Fandhe-AI/actions の `docs/runner-policy.md` §3（「本 org の public リポ
   - 現状の `ci.yml` は全体で数十秒のため導入していない（費用対効果が見合う重いジョブを足した時に検討する）
 - draft PR の skip は現状入れていない。入れる場合は `if: github.event.pull_request.draft == false` とし、
   trigger の `types` に `ready_for_review` を加える（加えないと ready にしても CI が走らない）
-- schedule は日次以下の頻度にする（`update-external.yml` は 00:00 UTC の 1 回）
+- schedule は日次以下の頻度にする（`update-external.yml` は 03:47 UTC の 1 回。repo ごとに時刻を分散、2026-12-09）
 
 ## ジョブ・ワークフローを追加するときのチェックリスト
 
