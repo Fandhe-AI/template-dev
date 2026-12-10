@@ -138,8 +138,11 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Checkout
+        # 軽量ランナー（共有の常駐ランナー）で動くため、PR 側のコードを実行しない。検証スクリプトは PR の
+        # 土台（base）のものを使う（PR 自体のフックの変更は test-hooks が検査する）
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
 
       - name: Validate PR title
