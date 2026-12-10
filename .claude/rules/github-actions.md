@@ -3,7 +3,7 @@ paths:
   - ".github/workflows/**"
 description: >
   .github/workflows/ を編集する際の方針。runner 選択（public = GitHub ホステッド、ai-review の
-  provider 専用 self-hosted runner は例外、ai-review の gate / preflight / post_feedback の light-public は別枠の限定的な許可）、必須チェックと集約ジョブ ci-complete、発火条件・concurrency・
+  provider 専用 self-hosted runner は例外、ai-review の gate / preflight / post_feedback と軽量の job の light-public は別枠の限定的な許可）、必須チェックと集約ジョブ ci-complete、発火条件・concurrency・
   paths フィルタの書き方、ジョブ追加時のチェックリスト、キャッシュ方針（容量 10 GB・保存は main の push のみ・
   キー設計・効果の計測）、所要時間の計測方法と棚卸し結果を規定する。
 ---
@@ -34,7 +34,7 @@ CI 独自のロジックは持たず、ローカルと同じ `make` / `scripts/`
   実行され得る。新規ジョブで `runs-on: self-hosted` を書かない
 - reusable workflow の runner 入力は既定値が可視性で自動切替しないものがある。public から呼ぶ場合は
   `ubuntu-latest` を明示する（`ai-review.yml` の `post-feedback-runner`・`update-external.yml` の `runner-json`）。
-  `ai-review.yml` の `post-feedback-runner` と `gate-runner` に限り、`gha-light-public` を明示してよい（下の「例外 3」）
+  `ai-review.yml` の `post-feedback-runner` と `gate-runner`、および軽量の job の `runs-on` に限り、`gha-light-public` を使ってよい（下の「例外 3」）
 
 ### 例外 1: `test-hooks` の `macos-latest`
 
@@ -82,18 +82,29 @@ fork PR で実行されない根拠（単一 provider の `ai-review.yml` で、
 `ai-review.yml` を変更するときに上記の条件を再確認する。`ai-review.yml` の trigger に `pull_request_target` を
 使わない（fork PR に書き込み権限・secrets を渡すことになる）。
 
-### 例外 3: ai-review の gate / preflight / post_feedback は light-public（`gha-light-public`）可
+### 例外 3: light-public（`gha-light-public`）は ai-review の gate / preflight / post_feedback と軽量の job に可
 
-`ai-review.yml` の `preflight`・`post_feedback`・集約の `ai-review-gate` に限り、GitHub ホステッドの同時実行の枠を空けるため、
-wrapper で `post-feedback-runner: gha-light-public`（preflight と post_feedback）と `gate-runner: gha-light-public`（gate）を
-指定してよい。承認済み 2026-12-09。例外 2（review ジョブの provider 専用 runner）とは**別枠の限定的な許可**で、例外 2 の対象を
-広げるものではない。`gha-light-public` は資格情報を持たない軽量の self-hosted ランナーの public 用ラベルで、
-条件（呼び出しが `@latest`・PR の作成が collaborators のみ・ランナーグループの許可リストへの登録）と範囲は
-Fandhe-AI/actions の `docs/runner-policy.md` §3（「本 org の public リポジトリでの任意の指定」）を正とし、本節では書き写さない。
+GitHub ホステッドの同時実行の枠を空けるため、次の 2 つに限り `gha-light-public` を使ってよい。どちらも例外 2（review ジョブの
+provider 専用 runner）とは**別枠の限定的な許可**で、例外 2 の対象を広げるものではない。`gha-light-public` は資格情報を持たない
+軽量の self-hosted ランナーの public 用ラベルで、条件（PR の作成が collaborators のみ・ランナーグループの許可リストへの登録など）と
+範囲は Fandhe-AI/actions の `docs/runner-policy.md` §3（「本 org の public リポジトリの `gha-light-public`」）を正とし、本節では書き写さない。
 
-- wrapper に書く値はこの 2 つだけ。`runs-on`・`runner`・`runner-label` など他の runner 宣言は従来どおり GitHub ホステッドだけ
-- 本 org にこのランナーが無い場合（派生リポジトリが別の org にある場合を含む）は `gha-light-public` を渡さず、上の runner 方針どおり
-  `post-feedback-runner: ubuntu-latest` を明示する（`gate-runner` は既定のまま）
+- ai-review の `preflight`・`post_feedback`・集約の `ai-review-gate`: `ai-review.yml` の wrapper で
+  `post-feedback-runner: gha-light-public`（preflight と post_feedback）と `gate-runner: gha-light-public`（gate）を指定してよい。承認済み 2026-12-09
+- 軽量の job の `runs-on`: §3 の条件（ビルド・テスト・Docker・sudo・apt を使わない、`GITHUB_TOKEN` 以外の secrets を受け取らない、
+  公開・配布の書き込みをしない、など）を満たす軽量の job（`ci-complete`・`pr-title`・`main-red-notify.yml` の `notify` など）は
+  `runs-on: gha-light-public` 可。承認済み 2026-12-10。`gha-light-public` は単独のラベルで書く（`[self-hosted, gha-light-public]` は割り当たらない）。
+  本リポジトリは private の派生リポジトリへ複製されうるテンプレートなので、リテラルでなく
+  `${{ github.event.repository.private && 'gha-light' || 'gha-light-public' }}` の式で書く（private の派生は `gha-light`）。
+  この式は `pull_request`・`push`・`workflow_run`・`workflow_dispatch` のようにペイロードに `repository` があるトリガーのジョブだけに使い、
+  `schedule` で起動するジョブには使わない（private でも `gha-light-public` になり待ち続ける）。`check`（shellcheck などの取得）・
+  `test-hooks`・`update-external.yml` は軽量の job ではないため `ubuntu-latest` のままにする。ほかのセルフホストのラベル
+  （`self-hosted` など）は、従来どおり例外 2 の review ジョブにだけ使う
+- wrapper の runner の入力は `post-feedback-runner` と `gate-runner` の 2 つだけ。`runner`・`runner-label` など他の runner の入力は
+  従来どおり GitHub ホステッドだけ
+- 本 org にこのランナーが無い場合（派生リポジトリが別の org にある場合を含む）、または派生リポジトリが許可リストに入っていない public の
+  場合は、`gha-light-public` を渡さず、上の runner 方針どおり `post-feedback-runner: ubuntu-latest` を明示し（`gate-runner` は既定のまま）、
+  軽量の job の `runs-on` も `ubuntu-latest` へ戻す
 
 ## 必須チェックと集約ジョブ
 
