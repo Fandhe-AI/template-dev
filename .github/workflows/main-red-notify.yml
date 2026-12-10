@@ -13,7 +13,7 @@
 #   workflows と workflow-name も合わせる（ID は変わらないが workflows の購読が外れ、通知が黙って起動しなくなる）
 # - 派生リポジトリ: ID はリポジトリごとに異なる。そのままだと if が常に false になり、通知が黙って動かない。
 #   既定ブランチに ci.yml が入った後に上のコマンドで ID を読み直し、if と workflow-id を書き換える。
-#   private で ci.yml を self-hosted で動かす場合は runs-on も合わせる（self-hosted では gh の導入を確認する）
+#   runs-on は可視性で切り替える式（private の派生は gha-light）。org 外・許可リスト外の public の派生は ubuntu-latest へ戻す
 # - concurrency は付けない（cancel-in-progress: false でも、待機枠の置き換えで新しい run の完了通知を取りこぼす）
 # - 監視する ci.yml の on.push は branches で絞り、tags / tags-ignore を足さない（タグの push の run と
 #   区別できなくなる）。ci.yml のジョブがすべて skip される形にもしない（skipped も起票される。
@@ -35,8 +35,10 @@ jobs:
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'main' &&
       github.event.workflow_run.head_repository.full_name == github.repository
-    # public リポジトリのため GitHub ホステッド（ci.yml と同じ。gh は導入済み）
-    runs-on: ubuntu-latest
+    # 軽量の job のため軽量ランナーで動かす（public は gha-light-public でホステッドの枠を空ける。条件は Fandhe-AI/actions の
+    # docs/runner-policy.md §3。private の派生は gha-light。workflow_run のペイロードには repository があるため式が使える）。
+    # org 外・許可リスト外の public の派生は ubuntu-latest へ戻す。gh は軽量ランナーにも入っている
+    runs-on: ${{ github.event.repository.private && 'gha-light' || 'gha-light-public' }}
     timeout-minutes: 5
     # contents: read が無いと監視するブランチの ref を読めずに失敗する。PAT は使わない
     permissions:

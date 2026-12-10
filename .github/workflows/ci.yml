@@ -6,7 +6,10 @@
 # 本ファイルへ追加し、必ず ci-complete の needs にも追加すること。
 # ジョブ・発火条件の追加・変更時は .claude/rules/github-actions.md に従う。
 #
-# runner: public リポジトリのため GitHub ホステッド（ubuntu-latest）を使う。
+# runner: public リポジトリのため GitHub ホステッド（ubuntu-latest）を使う。ただし軽量の job（pr-title・ci-complete）は、
+# ホステッドの同時実行の枠を空けるため軽量ランナー（public は gha-light-public、private の派生は gha-light）で動かす
+# （条件は Fandhe-AI/actions の docs/runner-policy.md §3。ビルド・テスト・shellcheck の取得を伴う check・test-hooks は対象外）。
+# 派生リポジトリが org 外・ランナーグループの許可リスト外の public のときは、この式を ubuntu-latest へ戻す（README）。
 # main-red-notify.yml が本ファイルを名前（CI）と workflow ID で参照する（変えるときは同ファイルも合わせる）。
 name: CI
 
@@ -131,7 +134,7 @@ jobs:
   pr-title:
     name: "PR title (Conventional Commits)"
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && 'gha-light' || 'gha-light-public' }}
     timeout-minutes: 5
     steps:
       - name: Checkout
@@ -156,7 +159,7 @@ jobs:
     name: ci-complete
     if: always()
     permissions: {}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && 'gha-light' || 'gha-light-public' }}
     timeout-minutes: 5
     needs:
       - check
