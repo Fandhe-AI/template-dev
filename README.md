@@ -93,7 +93,7 @@ CI（`.github/workflows/ci.yml`）で行います。時間予算（pre-commit �
 - ruleset の required status checks には `ci-complete` と ai-review の集約ジョブ `ai-review / ai-review-gate` の 2 本を登録する（provider ごとの `ai-review / codex|antigravity / *` は登録しない）。
   ruleset・マージ設定の導入は `setup-repo-guards` スキルの手順に従う
 - CI にジョブを追加したら `ci-complete` の `needs` にも必ず追加する
-- runner 方針（public は GitHub ホステッド、ai-review の review ジョブ〔codex・antigravity ほか〕のみ self-hosted の例外。ai-review の gate / preflight / post_feedback の `gha-light-public` は別枠の限定的な許可）・発火条件・
+- runner 方針（public は GitHub ホステッド、ai-review の review ジョブ〔codex・antigravity ほか〕のみ self-hosted の例外。ai-review の gate / preflight / post_feedback と軽量の job の `gha-light-public` は別枠の限定的な許可）・発火条件・
   ジョブ追加時のチェックリスト・キャッシュ方針は `.claude/rules/github-actions.md` に定義している
 
 ## MCP サーバー
@@ -116,4 +116,4 @@ API キー等は値を直接書かず `"${EXAMPLE_API_KEY:-}"` のように環�
 5. **`.gitignore`**: ビルド成果物（`/target`・`/dist`・`node_modules/` 等）を追加する
 6. **Rust の導入**: `.claude/rules/rust-build-profile.md` に従い、ルートの `Cargo.toml` に依存クレートの debuginfo を行番号のみにする dev プロファイルを入れ、README のセットアップ節に `cargo sweep` による `target/` の掃除手順を書く。ビルド設定（`[profile]`・`RUSTFLAGS`・`CARGO_PROFILE_*` 等）を変えるときは CI キャッシュのキーへの影響を確認する（`.claude/rules/github-actions.md` の「キャッシュ方針」）
 7. **main の赤の通知**: `.github/workflows/main-red-notify.yml` は本リポジトリの `ci.yml` の workflow ID を固定で書いている。派生リポジトリでは ID が変わり、そのままでは通知が黙って動かない。既定ブランチに `ci.yml` が入った後に `gh api repos/<owner>/<repo>/actions/workflows/ci.yml --jq '.id, .name, .path'` で ID を読み、`if` と `workflow-id` の両方を書き換える（private で `ci.yml` を self-hosted で動かす場合は `runs-on` も合わせる）
-8. **ai-review の軽量ランナーの指定**: `.github/workflows/ai-review.yml` の `post-feedback-runner: gha-light-public` と `gate-runner: gha-light-public` は、Fandhe-AI の public リポジトリ専用の軽量ランナーを指す。ランナーグループの許可リストに入った public リポジトリでしか使えないため、private で作った場合や許可リストに入れる前は、この 2 行を消す（ジョブがランナーを得られず待ち続ける）。public で使い続ける場合は、PR の作成を `collaborators_only` にし、ランナーグループの許可リストへの追加を org の管理者に依頼する
+8. **軽量ランナーの指定**: `.github/workflows/ai-review.yml` の `post-feedback-runner: gha-light-public` と `gate-runner: gha-light-public` は、Fandhe-AI の public リポジトリ専用の軽量ランナーを指す。ランナーグループの許可リストに入った public リポジトリでしか使えないため、private で作った場合や許可リストに入れる前は、この 2 行を消す（ジョブがランナーを得られず待ち続ける）。public で使い続ける場合は、PR の作成を `collaborators_only` にし、ランナーグループの許可リストへの追加を org の管理者に依頼する。軽量の job の `runs-on`（条件は Fandhe-AI/actions の `docs/runner-policy.md` §3）に使う場合も同様で、可視性で切り替える式を使う（private は `gha-light`）。派生が org 外・許可リスト外の public のときは `ubuntu-latest` へ戻す
