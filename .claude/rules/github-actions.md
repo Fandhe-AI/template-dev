@@ -20,10 +20,10 @@ CI 独自のロジックは持たず、ローカルと同じ `make` / `scripts/`
 
 | ファイル | ジョブ（check 名） | トリガー | runs-on |
 | --- | --- | --- | --- |
-| `ci.yml` | `make check (...)` / `hook script tests (ubuntu-latest\|macos-latest)` / `PR title (...)` / `ci-complete` | `pull_request`・`push`（`main` のみ） | `ubuntu-latest`（`test-hooks` の matrix のみ `macos-latest`。`macos-latest` は `main` への push だけ） |
+| `ci.yml` | `make check (...)` / `hook script tests (ubuntu-latest\|macos-latest)` / `PR title (...)` / `ci-complete` | `pull_request`・`push`（`main` のみ） | `make check` と `test-hooks` は `ubuntu-latest`（`test-hooks` の matrix のみ `macos-latest`。`macos-latest` は `main` への push だけ）。`pr-title` と `ci-complete` は軽量ランナー（`${{ github.event.repository.private && 'gha-light' \|\| 'gha-light-public' }}`。例外 3） |
 | `ai-review.yml` | `ai-review / ai-review-gate`（集約）と provider ごとの `ai-review / <provider> / preflight`・`review`・`post_feedback`（provider は codex・antigravity）（Fandhe-AI/actions の `ai-review-multi.yml`。provider に local LLM の `ai-review / local-llm / *` が加わりうる。gate は local LLM の結果も判定に含める〔下記「必須チェックと集約ジョブ」〕） | `pull_request`（base が `main`。`opened` / `synchronize` / `reopened`） | gate・preflight・post_feedback は `ubuntu-latest`、review は self-hosted の provider 名のラベル（`codex`・`antigravity`。local LLM は `llm`） |
 | `update-external.yml` | `update-external / *`（Fandhe-AI/actions の reusable workflow） | `schedule`（毎日 03:47 UTC）・`workflow_dispatch` | `ubuntu-latest`（`runner-json` で指定） |
-| `main-red-notify.yml` | `notify`（Fandhe-AI/actions の `main-red-issue`。必須チェックではない） | `workflow_run`（`CI` の `completed`・`main`。ジョブの `if` で `ci.yml` の ID と `main` への push に限る） | `ubuntu-latest` |
+| `main-red-notify.yml` | `notify`（Fandhe-AI/actions の `main-red-issue`。必須チェックではない） | `workflow_run`（`CI` の `completed`・`main`。ジョブの `if` で `ci.yml` の ID と `main` への push に限る） | 軽量ランナー（`${{ github.event.repository.private && 'gha-light' \|\| 'gha-light-public' }}`。例外 3） |
 
 ## runner 方針
 
