@@ -45,7 +45,7 @@ debug = "line-tables-only"
 - **副作用**: 依存のビルドスクリプト・proc-macro にも効き（`[profile.dev.build-override]` より優先される）、
   依存のコンパイル設定と `-C metadata` が変わる。入れた直後は依存が全再ビルドされ、CI の `target/` キャッシュは
   古い内容のまま使えなくなる（後述の「CI キャッシュへの影響」）
-- `.claude/rules/github-actions.md` の「サイズを抑える」にある CI 限定の `CARGO_PROFILE_DEV_DEBUG=line-tables-only` は、
+- `.claude/rules/github-actions-cache.md` の「サイズを抑える」にある CI 限定の `CARGO_PROFILE_DEV_DEBUG=line-tables-only` は、
   メンバーを含む全クレートを行番号のみにする CI 向けの縮小策で、本設定（ローカル開発でもメンバーは full のまま）とは別物。併用してよい
 
 ## README の開発環境節: `target/` の掃除
@@ -75,5 +75,5 @@ worktree はそれぞれ別の `target/` を持つため、不要になった wo
 
 変更する PR では、CI のキャッシュの方式ごとに対処が必要かを確かめ、PR 本文に結果（対処した内容、または不要な理由）を書く。
 方式ごとの判断と対処（版セグメントの引き上げ・`Swatinem/rust-cache` の `prefix-key`・`rust-base-ci.yml` のマージ後の削除）は
-`.claude/rules/github-actions.md` の「キャッシュ方針」→「キーの設計」に従う。
+`.claude/rules/github-actions-cache.md` の「キャッシュ方針」→「キーの設計」に従う。
 self-hosted runner の永続 `CARGO_TARGET_DIR` を使い GitHub のキャッシュを使わないジョブは、依存を 1 回再ビルドするだけで対処は要らない。
