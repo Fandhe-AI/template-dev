@@ -10,7 +10,7 @@ Fandhe-AI の開発リポジトリ用テンプレートです。言語に依存�
 |---|---|
 | `.agents/skills/`・`.claude/skills/` | エージェント用スキル（`skills-lock.json` で管理する外部取得物。`.claude/skills/` は `.agents/skills/` への symlink） |
 | `.claude/agents/` | Claude Code のサブエージェント定義（`quality/plan-verifier.md`: `create-plan` の計画に対する作業完了の読み取り専用検証）。[Fandhe-AI/agent-cli-skills](https://github.com/Fandhe-AI/agent-cli-skills) の `.claude/` から取り込み |
-| `.claude/rules/` | Claude Code のルール（`dotclaude-via-temp.md`: `.claude/` 配下は `_/dotclaude/` で作成してから `mv` で配置する運用）。取り込み元は同上。本リポジトリ独自のルール（対象ファイルの編集時のみ読み込まれる）: `git-hooks.md`（`lefthook.yml`・`scripts/hooks/`。フックの時間予算と CI との役割分担）、`makefile.md`（`Makefile`・`scripts/`。薄い入口の書き方・ターゲット追加手順・契約）、`github-actions.md`（`.github/workflows/`。runner 方針・必須チェック・発火条件・ジョブ追加時のチェックリスト・キャッシュ方針）、`rust-build-profile.md`（`Cargo.toml`・`.cargo/`・`rust-toolchain.toml`。Rust 導入時の dev プロファイル・`target/` の掃除・CI キャッシュへの影響）。常に読み込まれるルール: `context-budget.md`（常時ロードの予算・書き足すときの原則・読み方と出力の扱い） |
+| `.claude/rules/` | Claude Code のルール（`dotclaude-via-temp.md`: `.claude/` 配下は `_/dotclaude/` で作成してから `mv` で配置する運用）。取り込み元は同上。本リポジトリ独自のルール（対象ファイルの編集時のみ読み込まれる）: `git-hooks.md`（`lefthook.yml`・`scripts/hooks/`。フックの時間予算と CI との役割分担）、`makefile.md`（`Makefile`・`scripts/`。薄い入口の書き方・ターゲット追加手順・契約）、`github-actions.md`（`.github/workflows/`。runner 方針・必須チェック・発火条件・ジョブ追加時のチェックリスト）、`github-actions-cache.md`（`.github/workflows/ci.yml`。キャッシュ方針。ほかのワークフローでキャッシュを足すときも読む）、`github-actions-ai-review.md`（`.github/workflows/ai-review.yml`。ai-review の review ジョブの runner 例外）、`rust-build-profile.md`（`Cargo.toml`・`.cargo/`・`rust-toolchain.toml`。Rust 導入時の dev プロファイル・`target/` の掃除・CI キャッシュへの影響）。常に読み込まれるルール: `context-budget.md`（常時ロードの予算・書き足すときの原則・読み方と出力の扱い） |
 | `Makefile` | `scripts/` を呼ぶだけの薄い入口（`make help` で一覧） |
 | `scripts/` | 処理の実体（`help` / `doctor` / `setup` / `check`）。Make なしでも直接実行できる |
 | `scripts/hooks/` | lefthook から呼ばれる Git hooks の実体 |
@@ -94,7 +94,8 @@ CI（`.github/workflows/ci.yml`）で行います。時間予算（pre-commit �
   ruleset・マージ設定の導入は `setup-repo-guards` スキルの手順に従う
 - CI にジョブを追加したら `ci-complete` の `needs` にも必ず追加する
 - runner 方針（public は GitHub ホステッド、ai-review の review ジョブ〔codex・antigravity ほか〕のみ self-hosted の例外。ai-review の gate / preflight / post_feedback と軽量の job の `gha-light-public` は別枠の限定的な許可）・発火条件・
-  ジョブ追加時のチェックリスト・キャッシュ方針は `.claude/rules/github-actions.md` に定義している
+  ジョブ追加時のチェックリストは `.claude/rules/github-actions.md`、キャッシュ方針は `.claude/rules/github-actions-cache.md` に定義している（ai-review の review ジョブの runner 例外の本文は
+  `.claude/rules/github-actions-ai-review.md`）
 
 ## MCP サーバー
 
@@ -114,6 +115,6 @@ API キー等は値を直接書かず `"${EXAMPLE_API_KEY:-}"` のように環�
 3. **hooks の追加**: `.claude/rules/git-hooks.md` の時間予算と判断手順に従う。staged 限定で 1 秒未満の検査のみ `lefthook.yml` に job を追加し（実体が長くなる場合は `scripts/hooks/` へ切り出す）、テスト・ビルド等は `ci.yml` にジョブを追加して `ci-complete` の `needs` にも加える
 4. **EditorConfig**: 言語ごとのセクション（例: `[*.rs] indent_size = 4`）を `.editorconfig` に追加する
 5. **`.gitignore`**: ビルド成果物（`/target`・`/dist`・`node_modules/` 等）を追加する
-6. **Rust の導入**: `.claude/rules/rust-build-profile.md` に従い、ルートの `Cargo.toml` に依存クレートの debuginfo を行番号のみにする dev プロファイルを入れ、README のセットアップ節に `cargo sweep` による `target/` の掃除手順を書く。ビルド設定（`[profile]`・`RUSTFLAGS`・`CARGO_PROFILE_*` 等）を変えるときは CI キャッシュのキーへの影響を確認する（`.claude/rules/github-actions.md` の「キャッシュ方針」）
+6. **Rust の導入**: `.claude/rules/rust-build-profile.md` に従い、ルートの `Cargo.toml` に依存クレートの debuginfo を行番号のみにする dev プロファイルを入れ、README のセットアップ節に `cargo sweep` による `target/` の掃除手順を書く。ビルド設定（`[profile]`・`RUSTFLAGS`・`CARGO_PROFILE_*` 等）を変えるときは CI キャッシュのキーへの影響を確認する（`.claude/rules/github-actions-cache.md` の「キャッシュ方針」）
 7. **main の赤の通知**: `.github/workflows/main-red-notify.yml` は本リポジトリの `ci.yml` の workflow ID を固定で書いている。派生リポジトリでは ID が変わり、そのままでは通知が黙って動かない。既定ブランチに `ci.yml` が入った後に `gh api repos/<owner>/<repo>/actions/workflows/ci.yml --jq '.id, .name, .path'` で ID を読み、`if` と `workflow-id` の両方を書き換える（`runs-on` は軽量ランナーの式。下の 8）
 8. **軽量ランナーの指定**: `.github/workflows/ai-review.yml` の `post-feedback-runner: gha-light-public` と `gate-runner: gha-light-public` は、Fandhe-AI の public リポジトリ専用の軽量ランナーを指す。ランナーグループの許可リストに入った public リポジトリでしか使えないため、private で作った場合や許可リストに入れる前は、この 2 行を消す（ジョブがランナーを得られず待ち続ける）。public で使い続ける場合は、PR の作成を `collaborators_only` にし、ランナーグループの許可リストへの追加を org の管理者に依頼する。軽量の job の `runs-on`（条件は Fandhe-AI/actions の `docs/runner-policy.md` §3。本リポジトリでは `ci.yml` の `pr-title`・`ci-complete` と `main-red-notify.yml` の `notify`）も同様で、`${{ github.event.repository.private && 'gha-light' || 'gha-light-public' }}` の式にしてあり、private の派生は `gha-light` になる。派生が org 外・許可リスト外の public のときは、式を `ubuntu-latest` へ戻す（戻さないと待ち続ける）。この式は `schedule` で起動するジョブには使わない（`repository` が無く private でも `gha-light-public` になる）
