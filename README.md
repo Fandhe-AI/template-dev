@@ -94,7 +94,8 @@ CI（`.github/workflows/ci.yml`）で行います。時間予算（pre-commit �
   ruleset・マージ設定の導入は `setup-repo-guards` スキルの手順に従う
 - CI にジョブを追加したら `ci-complete` の `needs` にも必ず追加する
 - runner 方針（public は GitHub ホステッド、ai-review の review ジョブ〔codex・antigravity ほか〕のみ self-hosted の例外。ai-review の gate / preflight / post_feedback と軽量の job の `gha-light-public` は別枠の限定的な許可）・発火条件・
-  ジョブ追加時のチェックリストは `.claude/rules/github-actions.md`、キャッシュ方針は `.claude/rules/github-actions-cache.md` に定義している
+  ジョブ追加時のチェックリストは `.claude/rules/github-actions.md`、キャッシュ方針は `.claude/rules/github-actions-cache.md` に定義している（ai-review の review ジョブの runner 例外の本文は
+  `.claude/rules/github-actions-ai-review.md`）
 
 ## MCP サーバー
 
