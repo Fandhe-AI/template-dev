@@ -5,7 +5,7 @@
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/anthropic-claude-code/SKILL.md",
-      "computedHash": "1773b670c916b29b22cc10faaa6790270dcc1fdaff498c18897aabf374cb7f16"
+      "computedHash": "d32cfca9f68a2024f46642d28dfb7ab2b0aca20600a821b243fadec004988337"
     },
     "comment-code": {
       "source": "Fandhe-AI/agent-cli-skills",
